@@ -105,3 +105,5 @@ textarea{width:100%;font:12px monospace;padding:8px;border:1.5px solid var(--lin
 .nb:disabled{cursor:default}
 .tbl{border-collapse:collapse;margin:12px auto 0;font-size:14px}.tbl th,.tbl td{border:1px solid var(--line);padding:6px 10px;text-align:center}.tbl th{background:var(--acc-soft)}
 .seg:not(.two) button{font-size:14px;white-space:nowrap;padding:10px 2px}.numans .big{width:100%}
+.inst{display:block;padding:14px 16px}.offst{font-size:15px;line-height:1.7}.okc{color:var(--green)}.inst small{color:var(--muted);font-size:13px}
+.inst details{margin-top:8px;font-size:14px;line-height:1.7}.inst summary{cursor:pointer;color:var(--acc);font-weight:700}.inst p{margin:6px 0}.inst .btn{margin-top:8px}

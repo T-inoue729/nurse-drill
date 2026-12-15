@@ -1,3 +1,4 @@
+let deferredInstall=null;
 const $=id=>document.getElementById(id);
 const KEY='nurse-drill-v1',SKEY='nurse-drill-subj',FKEY='nurse-drill-fmt',MKEY='nurse-drill-mock';
 const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
@@ -68,6 +69,7 @@ function home(){
  <h2>ドリルをえらぶ</h2><div class="grid">${Object.keys(DR).map(t=>{const qs=pool(t),s=stat(qs);
   return `<button class="card" data-go="${t}" ${qs.length?'':'disabled'}><span class="ic">${DR[t].ic}</span><span class="tx"><b>${DR[t].name}</b><small>${DR[t].desc}</small>
   <span class="n">${s.m} / ${s.n} 習得</span><span class="bar"><i style="width:${s.n?s.m/s.n*100:0}%"></i></span></span></button>`}).join('')}</div>
+ <h2>スマホにインストール（ネットなしで使う）</h2><div class="card inst"><div id="offst" class="offst">確認中…</div><button class="btn" id="instbtn" hidden>ホーム画面に追加する</button><details><summary>追加のしかた</summary><p><b>iPhone（Safari）</b>：下の共有ボタン → 「ホーム画面に追加」。</p><p><b>Android（Chrome）</b>：右上のメニュー → 「アプリをインストール」または「ホーム画面に追加」。</p><p>最初の1回だけネットにつないで開くと、問題がすべて端末に保存されます。その後は機内モードでも使えます。</p></details></div>
  <div class="tools"><button class="btn" id="exp">記録を書き出す</button><button class="btn" id="imp">記録を読み込む</button><button class="btn" id="rst">記録をリセット</button></div>
  <div id="bk" hidden><div id="bkh" class="sub"></div><textarea id="bkt" rows="4"></textarea><div class="tools"><button class="btn" id="bkok"></button><button class="btn" id="bkx">閉じる</button><span id="bkm"></span></div></div>
  <p class="foot">看護師国家試験に向けた学習用に作成した、独自の問題です（過去問や市販の問題集・参考書の問題文・解説は使っていません）。薬の名前や数値はすべて架空で、実際の看護や投薬には使わないでください。基準値は目安で、施設や文献によって異なります。2回続けて正解すると「習得」。計算問題は数値が毎回かわります。内容は教科書や最新の指針で確認してください。</p>`;
@@ -77,7 +79,7 @@ function home(){
  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;setLS(FKEY,fmt);home()});
  document.querySelectorAll('[data-mm]').forEach(b=>b.onclick=()=>{mockMin=+b.dataset.mm;setLS('nurse-drill-mockmin',mockMin);home()});
  $('mgo').onclick=mockStart;
- backup();
+ backup();offStatus();
 }
 /* ===== 模擬テスト（10問・時間つき） ===== */
 let mockMin=+LS('nurse-drill-mockmin',15);if(![10,15,20].includes(mockMin))mockMin=15;
@@ -209,4 +211,18 @@ function backup(){
   setTimeout(home,900)};
 }
 home();
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=$('instbtn');if(b)b.hidden=false});
+window.addEventListener('appinstalled',()=>{deferredInstall=null;offStatus()});
+async function offStatus(){
+ const el=$('offst');if(!el)return;
+ const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+ const b=$('instbtn');if(b){b.hidden=!deferredInstall;b.onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;offStatus()}}
+ let ok=false;try{ok=!!(window.caches&&await caches.match('app.js',{ignoreSearch:true}))}catch(e){}
+ if(!('serviceWorker' in navigator)||!location.protocol.startsWith('http')){el.innerHTML='このページはファイルとして開かれています。公開URLで開くと、オフライン保存が使えます。';return}
+ el.innerHTML=ok?`<b class="okc">✓ オフラインで使えます</b>${standalone?'（インストール済み）':'<br><small>ホーム画面に追加すると、アプリのように起動できます。</small>'}`:'<b>保存の準備中…</b><br><small>ネットにつないだまま、少し待ってください。</small>';
+}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+ navigator.serviceWorker.register('sw.js').catch(()=>{});
+ navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='offline-ready')offStatus()});
+ navigator.serviceWorker.ready.then(()=>setTimeout(offStatus,300));
+}
