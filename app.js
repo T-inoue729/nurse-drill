@@ -1,6 +1,6 @@
 let deferredInstall=null;
 const $=id=>document.getElementById(id);
-const APPV='v12';
+const APPV='v13';
 const KEY='nurse-drill-v1',SKEY='nurse-drill-subj',FKEY='nurse-drill-fmt',MKEY='nurse-drill-mock';
 const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const setLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
