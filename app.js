@@ -6,7 +6,7 @@ const setLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const uniq=a=>[...new Set(a)];
 const SUBJ={kiso:'基礎看護・成人',boshi:'母性・小児',koshu:'公衆衛生'};
-const DR={calc:{name:'計算',desc:'数値は毎回かわる。国試形式で入力',ic:'計'},graph:{name:'図表の読み取り',desc:'グラフ・目盛・表から数値を読んで計算',ic:'図'},know:{name:'基本知識・用語',desc:'公式の意味・単位・しくみを4択で',ic:'知'},fact:{name:'暗記（基準値・定義）',desc:'目安の値・指標の分母や定義など',ic:'暗'},est:{name:'電卓なし①：概算',desc:'切りのよい数に丸めて、桁をはずさず答える',ic:'概'},hand:{name:'電卓なし②：暗算・筆算',desc:'計算しやすい数値で、時間を計って解く',ic:'筆'}};
+const DR={calc:{name:'計算',desc:'数値は毎回かわる。国試形式で入力',ic:'計'},graph:{name:'図表の読み取り',desc:'グラフ・目盛・表から数値を読んで計算',ic:'図'},know:{name:'基本知識・用語',desc:'公式の意味・単位・しくみを4択で',ic:'知'},fact:{name:'暗記（基準値・定義）',desc:'目安の値・指標の分母や定義など',ic:'暗'},est:{name:'電卓なし①：概算',desc:'切りのよい数に丸めて、桁をはずさず答える',ic:'概'},hand:{name:'電卓なし②：暗算・筆算',desc:'計算しやすい数値で、時間を計って解く',ic:'筆'},trap:{name:'ひっかけ問題',desc:'読みちがい・単位・全量と残量などに注意',ic:'罠'}};
 /* ===== 問題リストを作る ===== */
 const Q=[];
 K.forEach((r,i)=>Q.push({id:'k'+i,subj:r[0],unit:r[1],drill:'know',make:()=>({p:r[2],a:r[3],d:shuf(r[4]).slice(0,3),why:r[5]})}));
@@ -23,7 +23,18 @@ K.forEach((r,i)=>Q.push({id:'k'+i,subj:r[0],unit:r[1],drill:'know',make:()=>({p:
   });
  });
 })();
-CALC.forEach(g=>Q.push({id:g.id,subj:g.subj,unit:g.unit,drill:g.drill||'calc',make:()=>{const q=g.fn();return {...q,p:q.p.replace(/\n/g,'<br>')}}}));
+/* むずかしさ：基本／標準／国試レベル（計算の問題の数値・単位の条件で選ぶ） */
+let LV=LS('nurse-drill-lv','std');
+function lvScore(q){const t=q.p.replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,' ').replace(/小数第\d位|20滴|60滴/g,' ');
+ const mix=unitScan(t).mix.length>0,dec=(q.num.s.split('.')[1]||'').length>0,nums=t.match(/\d+(\.\d+)?/g)||[];
+ return (mix?4:0)+(dec?2:0)+nums.reduce((s,n)=>s+n.replace('.','').length,0)/2}
+/* 基本＝候補の中でいちばん易しい／国試レベル＝いちばん手ごわいものを出す */
+function lvPick(fn){if(LV==='std')return fn();let best=null,bs=0;
+ for(let i=0;i<14;i++){const q=fn();if(!q.num)return q;const s=lvScore(q);if(!best||(LV==='easy'?s<bs:s>bs)){best=q;bs=s}}return best}
+CALC.forEach(g=>Q.push({id:g.id,subj:g.subj,unit:g.unit,drill:g.drill||'calc',make:()=>{const q=g.drill==='graph'?g.fn():lvPick(g.fn);return {...q,p:q.p.replace(/\n/g,'<br>')}}}));
+const lvFilter=a=>LV==='easy'?a.filter(q=>q.lvr!=='hard'):LV==='hard'?a.filter(q=>q.lvr!=='easy'):a;
+/* ひっかけ問題 */
+TRAPS.forEach(g=>Q.push({id:'t_'+g.id,subj:g.subj,unit:g.unit,drill:'trap',make:()=>{const q=g.fn();return {...q,p:q.p+'<br><small class="sub">※ 問題文をよく読んで、聞かれている量を確かめよう。</small>'}}}));
 /* ===== 電卓なし練習（概算・暗算筆算）：計算ジェネレーターから作る ===== */
 const sig1=v=>{if(!v)return 0;const e=Math.pow(10,Math.floor(Math.log10(Math.abs(v))));return Math.round(v/e)*e};
 const nstr=x=>String(+x.toPrecision(3));
@@ -51,6 +62,7 @@ function unitScan(p){
  return {all:[...new Set(out)],mix};
 }
 function whyHTML(q,m){
+ if(q.drill==='trap')return `<div class="trapw">⚠ <b>ひっかけポイント</b>：${m.trap}</div>${m.why}`;
  if(!m.num||!['calc','graph','hand'].includes(q.drill))return m.why;
  const base=q.id.replace(/^[eh]_/,''),fs=FORM.filter(f=>f[5].includes(base)).slice(0,2);
  const u=unitScan(m.p),v=numOf(m),r=sig1(v);
@@ -79,7 +91,7 @@ const mastered=id=>(P[id]?.s||0)>=2;
 const stat=qs=>({n:qs.length,m:qs.filter(q=>mastered(q.id)).length});
 const sq=()=>Q.filter(q=>q.subj===subj);
 const unitsOf=()=>(UN[subj]||[]).filter(u=>sq().some(q=>q.unit===u));
-const pool=(t)=>{let a=sq();if(t.startsWith('cz:'))return a.filter(q=>P[q.id]?.cause===t.slice(3)&&!mastered(q.id));if(t==='wrong')return a.filter(q=>P[q.id]?.last==='ng');if(unit)a=a.filter(q=>q.unit===unit);return t==='all'?a.filter(q=>q.drill!=='est'&&q.drill!=='hand'):a.filter(q=>q.drill===t)};
+const pool=(t)=>{let a=sq();if(t.startsWith('cz:'))return a.filter(q=>P[q.id]?.cause===t.slice(3)&&!mastered(q.id));if(t==='wrong')return a.filter(q=>P[q.id]?.last==='ng');if(unit)a=a.filter(q=>q.unit===unit);a=lvFilter(a);return t==='all'?a.filter(q=>!['est','hand','trap'].includes(q.drill)):a.filter(q=>q.drill===t)};
 const isNum=m=>fmt==='num'&&m.num;
 /* ===== 数字を並べる解答欄（国家試験形式：桁ごとに0〜9から選ぶ） ===== */
 function numWidget(box,s,onChange,locked){
@@ -110,6 +122,7 @@ function home(){
  <div class="seg">${Object.keys(SUBJ).map(k=>`<button data-s="${k}" aria-pressed="${k===subj}">${SUBJ[k]}</button>`).join('')}</div>
  <h2>範囲をえらぶ</h2><div class="chips"><button class="chip" data-u="" aria-pressed="${unit===''}">全範囲</button>${us.map(u=>`<button class="chip" data-u="${u}" aria-pressed="${unit===u}">${u}</button>`).join('')}</div>
  <h2>計算・図表の解答形式</h2><div class="seg two"><button data-f="num" aria-pressed="${fmt==='num'}">数字を並べる<small>国家試験の形式</small></button><button data-f="opt" aria-pressed="${fmt==='opt'}">4択<small>選択肢から選ぶ</small></button></div>
+ <h2>計算のむずかしさ</h2><div class="seg">${[['easy','基本','きれいな数・単位そろい'],['std','標準','ふつうの出題'],['hard','国試レベル','単位換算・桁数多め']].map(([k,n,s])=>`<button data-lv="${k}" aria-pressed="${LV===k}">${n}<small>${s}</small></button>`).join('')}</div>
  <div class="row2"><button class="big" data-go="all">ぜんぶ混ぜて10問</button><button class="big ghost" data-go="wrong" ${wr?'':'disabled'}>${wr?`復習する<small>まちがえた問題 あと${wr}問（最大10問）</small>`:`復習する<small>復習する問題はありません</small>`}</button></div>
 
  ${calHome()}
@@ -127,6 +140,7 @@ function home(){
  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>start(b.dataset.go));
  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{subj=b.dataset.s;unit='';setLS(SKEY,subj);home()});
  document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{unit=b.dataset.u;home()});
+ document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{LV=b.dataset.lv;setLS('nurse-drill-lv',LV);home()});
  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;setLS(FKEY,fmt);home()});
  document.querySelectorAll('[data-mm]').forEach(b=>b.onclick=()=>{mockMin=+b.dataset.mm;setLS('nurse-drill-mockmin',mockMin);home()});
  $('mgo').onclick=mockStart;$('fcard').onclick=formulas;$('rpt').onclick=report;
@@ -166,7 +180,7 @@ function calDraw(){
 }
 /* ===== 成績の書き出し（先生へ提出） ===== */
 function reportText(name){
- const d=new Date(),L=[];const base=Q.filter(q=>q.drill!=='est'&&q.drill!=='hand');
+ const d=new Date(),L=[];const base=Q.filter(q=>!['est','hand','trap'].includes(q.drill));
  let n=0,w=0;Object.values(P).forEach(p=>{n+=p.n||0;w+=p.w||0});
  const si=streakInfo();const ym=`${calM.y}`;const mon=dkey(d).slice(0,7);let mt=0;Object.keys(LOG).forEach(k=>{if(k.startsWith(mon))mt+=LOG[k][0]});
  L.push('【看護師国家試験 計算ドリル 学習成績】');if(name)L.push('名前：'+name);L.push(`作成日：${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`);
@@ -219,7 +233,7 @@ let mk=null;
 const fmtTime=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 function mockPick(){
  const out=[];const plan={calc:4,graph:2,know:2,fact:2};
- const base=sq().filter(q=>(!unit||q.unit===unit)&&q.drill!=='est'&&q.drill!=='hand');const used=new Set();
+ const base=lvFilter(sq()).filter(q=>(!unit||q.unit===unit)&&!['est','hand','trap'].includes(q.drill));const used=new Set();
  Object.keys(plan).forEach(t=>{shuf(base.filter(q=>q.drill===t)).slice(0,plan[t]).forEach(q=>{out.push(q);used.add(q.id)})});
  shuf(base.filter(q=>!used.has(q.id))).slice(0,Math.max(0,10-out.length)).forEach(q=>out.push(q));
  return shuf(out).slice(0,10);
@@ -350,6 +364,11 @@ function backup(){
   let n=0;for(const id of Object.keys(o.p)){const a=P[id],b=o.p[id];if(!a||(b.s||0)>(a.s||0)){P[id]=b;n++}}if(o.log)for(const k of Object.keys(o.log)){const a2=LOG[k],b2=o.log[k];if(!a2||b2[0]>a2[0])LOG[k]=b2}setLS(LKEY,LOG);setLS(KEY,P);$('bkm').textContent=n?`${n}問分の記録を読み込みました`:'新しく追加する記録はありませんでした';
   setTimeout(home,900)};
 }
+/* 各計算の難しさを事前に見積もる（30回生成した平均） */
+function rateLevels(){Q.filter(q=>q.drill==='calc').forEach(q=>{let s=0,n=0,mx=0;for(let i=0;i<30;i++){try{const m=q.make();if(!m.num)continue;n++;s+=lvScore(m);if(unitScan(m.p).mix.length)mx++}catch(e){}}
+ const av=n?s/n:5,mr=n?mx/n:0;q.lvr=(av<=4.5&&mr<.3)?'easy':(av>=6.5||mr>=.5)?'hard':'mid'});
+}
+rateLevels();
 home();
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;const b=$('instbtn');if(b)b.hidden=false});
 window.addEventListener('appinstalled',()=>{deferredInstall=null;offStatus()});

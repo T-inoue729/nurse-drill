@@ -121,3 +121,4 @@ textarea{width:100%;font:12px monospace;padding:8px;border:1.5px solid var(--lin
 .cd{aspect-ratio:1;border:1px solid var(--line);border-radius:6px;font-size:12px;padding:0;background:var(--card);color:inherit;cursor:pointer;display:inline-block}
 .cd.l1{background:#d7efe7}.cd.l2{background:#a9dccd}.cd.l3{background:#6cc2aa}.cd.l4{background:#2f9a80;color:#fff}.cd.td{outline:2px solid var(--acc);outline-offset:-1px;font-weight:700}
 .clg{display:flex;gap:4px;align-items:center;justify-content:flex-end;font-size:11px;color:#667;margin-top:6px}.clg .cd{width:14px;height:14px;aspect-ratio:auto;cursor:default}
+.trapw{background:#fff4d6;border:1.5px solid #e0a800;border-radius:8px;padding:6px 10px;margin:6px 0;color:#6b4e00}.seg button small{display:block;font-weight:400;font-size:.68em;opacity:.8;margin-top:2px}
