@@ -1,5 +1,6 @@
 let deferredInstall=null;
 const $=id=>document.getElementById(id);
+const APPV='v12';
 const KEY='nurse-drill-v1',SKEY='nurse-drill-subj',FKEY='nurse-drill-fmt',MKEY='nurse-drill-mock';
 const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const setLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -91,7 +92,7 @@ const mastered=id=>(P[id]?.s||0)>=2;
 const stat=qs=>({n:qs.length,m:qs.filter(q=>mastered(q.id)).length});
 const sq=()=>Q.filter(q=>q.subj===subj);
 const unitsOf=()=>(UN[subj]||[]).filter(u=>sq().some(q=>q.unit===u));
-const pool=(t)=>{let a=sq();if(t.startsWith('cz:'))return a.filter(q=>P[q.id]?.cause===t.slice(3)&&!mastered(q.id));if(t==='wrong')return a.filter(q=>P[q.id]?.last==='ng');if(unit)a=a.filter(q=>q.unit===unit);a=lvFilter(a);return t==='all'?a.filter(q=>!['est','hand','trap'].includes(q.drill)):a.filter(q=>q.drill===t)};
+const pool=(t)=>{let a=sq();if(t.startsWith('cz:'))return a.filter(q=>P[q.id]?.cause===t.slice(3)&&!mastered(q.id));if(t==='wrong')return a.filter(q=>P[q.id]?.last==='ng');if(unit)a=a.filter(q=>q.unit===unit);a=lvFilter(a);return (t==='all'||t==='weak')?a.filter(q=>!['est','hand','trap'].includes(q.drill)):a.filter(q=>q.drill===t)};
 const isNum=m=>fmt==='num'&&m.num;
 /* ===== 数字を並べる解答欄（国家試験形式：桁ごとに0〜9から選ぶ） ===== */
 function numWidget(box,s,onChange,locked){
@@ -124,6 +125,7 @@ function home(){
  <h2>計算・図表の解答形式</h2><div class="seg two"><button data-f="num" aria-pressed="${fmt==='num'}">数字を並べる<small>国家試験の形式</small></button><button data-f="opt" aria-pressed="${fmt==='opt'}">4択<small>選択肢から選ぶ</small></button></div>
  <h2>計算のむずかしさ</h2><div class="seg">${[['easy','基本','きれいな数・単位そろい'],['std','標準','ふつうの出題'],['hard','国試レベル','単位換算・桁数多め']].map(([k,n,s])=>`<button data-lv="${k}" aria-pressed="${LV===k}">${n}<small>${s}</small></button>`).join('')}</div>
  <div class="row2"><button class="big" data-go="all">ぜんぶ混ぜて10問</button><button class="big ghost" data-go="wrong" ${wr?'':'disabled'}>${wr?`復習する<small>まちがえた問題 あと${wr}問（最大10問）</small>`:`復習する<small>復習する問題はありません</small>`}</button></div>
+ ${weakHome()}
 
  ${calHome()}
  ${czHome()}
@@ -133,6 +135,7 @@ function home(){
   return `<button class="card" data-go="${t}" ${qs.length?'':'disabled'}><span class="ic">${DR[t].ic}</span><span class="tx"><b>${DR[t].name}</b><small>${DR[t].desc}</small>
   <span class="n">${s.m} / ${s.n} 習得</span><span class="bar"><i style="width:${s.n?s.m/s.n*100:0}%"></i></span></span></button>`}).join('')}</div>
  <h2>スマホにインストール（ネットなしで使う）</h2><div class="card inst"><div id="offst" class="offst">確認中…</div><button class="btn" id="instbtn" hidden>ホーム画面に追加する</button><details><summary>追加のしかた</summary><p><b>iPhone（Safari）</b>：下の共有ボタン → 「ホーム画面に追加」。</p><p><b>Android（Chrome）</b>：右上のメニュー → 「アプリをインストール」または「ホーム画面に追加」。</p><p>最初の1回だけネットにつないで開くと、問題がすべて端末に保存されます。その後は機内モードでも使えます。</p></details></div>
+ ${viewHTML()}
  <div class="tools"><button class="btn" id="rpt">成績を書き出す（提出用）</button></div>
  <div class="tools"><button class="btn" id="exp">記録を書き出す</button><button class="btn" id="imp">記録を読み込む</button><button class="btn" id="rst">記録をリセット</button></div>
  <div id="bk" hidden><div id="bkh" class="sub"></div><textarea id="bkt" rows="4"></textarea><div class="tools"><button class="btn" id="bkok"></button><button class="btn" id="bkx">閉じる</button><span id="bkm"></span></div></div>
@@ -144,7 +147,7 @@ function home(){
  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;setLS(FKEY,fmt);home()});
  document.querySelectorAll('[data-mm]').forEach(b=>b.onclick=()=>{mockMin=+b.dataset.mm;setLS('nurse-drill-mockmin',mockMin);home()});
  $('mgo').onclick=mockStart;$('fcard').onclick=formulas;$('rpt').onclick=report;
- calDraw();backup();offStatus();
+ calDraw();viewBind();backup();offStatus();
 }
 function czHome(){
  const cnt={};sq().forEach(q=>{const c=P[q.id]?.cause;if(c&&!mastered(q.id))cnt[c]=(cnt[c]||0)+1});
@@ -152,6 +155,37 @@ function czHome(){
  const mx=Math.max(...ks.map(c=>cnt[c[0]])),top=ks.slice().sort((x,y)=>cnt[y[0]]-cnt[x[0]])[0];
  return `<h2>まちがいの原因（復習待ちの問題）</h2><div class="card czh" style="display:block;cursor:default">${ks.map(c=>`<div class="czr"><span>${c[1]}</span><span class="bar"><i style="width:${cnt[c[0]]/mx*100}%"></i></span><b>${cnt[c[0]]}</b><button class="chip" data-go="cz:${c[0]}">復習</button></div>`).join('')}
  <p class="sub"><b>いちばん多い原因：${top[1]}</b><br>${top[2]}</p></div>`}
+/* ===== 表示の設定：文字の大きさ・画面の色 ===== */
+const ZOOMS=[['s','小',.9],['m','標準',1],['l','大',1.15],['xl','特大',1.3]],THEMES=[['auto','自動'],['light','ライト'],['dark','ダーク']];
+let ZM=LS('nurse-drill-zoom','m'),TH=LS('nurse-drill-theme','auto');
+function applyView(){const z=ZOOMS.find(x=>x[0]===ZM)||ZOOMS[1];document.documentElement.style.setProperty('--zm',z[2]);
+ if(TH==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',TH)}
+applyView();
+const viewHTML=()=>`<h2>表示の設定</h2><div class="sub">文字の大きさ</div><div class="seg four set">${ZOOMS.map(z=>`<button data-zm="${z[0]}" aria-pressed="${ZM===z[0]}">${z[1]}</button>`).join('')}</div>
+ <div class="sub" style="margin-top:10px">画面の色（「自動」は、端末の設定にしたがいます）</div><div class="seg set">${THEMES.map(t=>`<button data-th="${t[0]}" aria-pressed="${TH===t[0]}">${t[1]}</button>`).join('')}</div>`;
+function viewBind(){document.querySelectorAll('[data-zm]').forEach(b=>b.onclick=()=>{ZM=b.dataset.zm;setLS('nurse-drill-zoom',ZM);applyView();home()});
+ document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{TH=b.dataset.th;setLS('nurse-drill-theme',TH);applyView();home()})}
+/* ===== 弱点モード：まちがいの多い単元・問題を多めに出す ===== */
+function unitStats(){const ue={};Q.forEach(q=>{const p=P[q.id];if(p&&p.n&&!['est','hand','trap'].includes(q.drill)){const u=q.subj+'/'+q.unit;(ue[u]=ue[u]||{n:0,w:0,subj:q.subj,unit:q.unit});ue[u].n+=p.n;ue[u].w+=p.w||0}});return ue}
+function weakUnits(){return Object.values(unitStats()).filter(e=>e.subj===subj&&e.n>=3&&e.w>0).map(e=>({unit:e.unit,rate:e.w/e.n,n:e.n})).sort((x,y)=>y.rate-x.rate).slice(0,3)}
+function weakPick(pl,n){const ue=unitStats();
+ const wt=q=>{const e=ue[q.subj+'/'+q.unit],er=e&&e.n>=3?e.w/e.n:.3,p=P[q.id];let w=1+4*er;if(p&&p.n){if(mastered(q.id))w*=.3;else if(p.last==='ng')w*=3;else w*=1.5}else w*=1.2;return w};
+ const out=[],cand=pl.slice();while(out.length<n&&cand.length){const ws=cand.map(wt),tot=ws.reduce((x,y)=>x+y,0);let r=Math.random()*tot,i=0;for(;i<cand.length-1;i++){r-=ws[i];if(r<=0)break}out.push(cand.splice(i,1)[0])}return out}
+function weakHome(){const any=Object.keys(unitStats()).length>0,wu=weakUnits();
+ return `<button class="big ghost" data-go="weak" style="width:100%;margin-top:8px" ${any?'':'disabled'}>弱点モード（苦手を多めに10問）<small>${wu.length?'いまの弱点：'+wu.map(x=>`${x.unit}（正答率${Math.round((1-x.rate)*100)}％）`).join('、'):any?'目立った弱点はまだありません（3問以上解いた単元が対象）':'いくつか解くと、ここに弱点が出ます'}</small></button>`}
+/* ===== 問題の報告 ===== */
+function qReportText(q,m,mine,memo){const t=m.p.replace(/<svg[\s\S]*?<\/svg>/g,'（図あり）').replace(/<br>/g,'\n').replace(/<[^>]+>/g,'').trim();
+ return ['【問題の報告】看護師国家試験 計算ドリル',`問題ID：${q.id}`,`科目・単元：${SUBJ[q.subj]}／${q.unit}`,`問題：${t}`,`アプリの正解表示：${m.a}`,`自分の答え：${mine||'（記録なし）'}`,`アプリのバージョン：${APPV}`,`日付：${dkey(new Date())}`,`メモ：${memo||''}`].join('\n')}
+function qReportOpen(q,m,mine){
+ const ov=document.createElement('div');ov.className='rqov';ov.innerHTML=`<div class="rqs"><b>この問題を報告する</b><p class="sub">まちがいや、わかりにくい点があれば、メモを書いて先生に送ってください。数値が毎回変わる問題でも、いまの問題の内容がそのまま入ります。</p>
+ <textarea id="rqmemo" rows="3" placeholder="例：解説の式と答えが合わない / 問題文の意味がわからない" style="width:100%;font-size:16px;padding:8px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)"></textarea>
+ <textarea id="rqtxt" rows="9" readonly style="width:100%;margin-top:8px;font-size:12.5px;background:var(--card);color:var(--ink)"></textarea>
+ <div class="row2"><button class="big" id="rqsh">共有・送る</button><button class="big ghost" id="rqcp">コピー</button></div><p class="sub" id="rqmsg"></p><button class="big ghost" id="rqcl">閉じる</button></div>`;
+ document.body.appendChild(ov);const txt=()=>qReportText(q,m,mine,$('rqmemo').value.trim());const up=()=>{$('rqtxt').value=txt()};up();$('rqmemo').oninput=up;
+ $('rqcl').onclick=()=>ov.remove();
+ $('rqcp').onclick=async()=>{try{await navigator.clipboard.writeText(txt());$('rqmsg').textContent='コピーしました。メールやチャットに貼り付けてください。'}catch(e){$('rqtxt').select();$('rqmsg').textContent='選択しました。コピーしてください。'}};
+ $('rqsh').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'問題の報告',text:txt()});return}}catch(e){if(e&&e.name==='AbortError')return}$('rqcp').click()};
+}
 /* ===== 学習カレンダー（解答数の記録） ===== */
 const LKEY='nurse-drill-log';let LOG=LS(LKEY,{});
 const p2=n=>String(n).padStart(2,'0');
@@ -293,7 +327,7 @@ let run=null;
 function start(t){
  const pl=pool(t);if(!pl.length)return;
  const ng=shuf(pl.filter(q=>!mastered(q.id))),ok=shuf(pl.filter(q=>mastered(q.id)));
- run={t,qs:[...ng,...ok].slice(0,10),i:0,sc:0,miss:[]};show();
+ run={t,qs:t==='weak'?weakPick(pl,10):[...ng,...ok].slice(0,10),i:0,sc:0,miss:[]};show();
 }
 function show(){
  const q=run.qs[run.i],m=q.make(),num=isNum(m);run.cur={q,m,num,opts:shuf([m.a,...m.d]),done:false,val:null};
@@ -324,15 +358,17 @@ function feedback(c,ok,mine){
  const m=c.m;
  $('fb').innerHTML=`<div class="fb ${ok?'ok':'ng'}"><b>${ok?'○ 正解！':'× 残念'}</b><div>${ok?'':(mine?`あなたの答え：${mine}<br>`:'')+'正解：<b>'+m.a+'</b><br>'}${whyHTML(c.q,m)}</div></div>
  ${ok?'':causeHTML(c.q.id)}
+ <div class="rqrow"><button class="chip" id="rq">この問題を報告（誤りなど）</button></div>
  <button class="big" id="nx">${run.i+1<run.qs.length?'次の問題へ':'結果を見る'}</button>`;
  if(c.secs!=null)$('fb').insertAdjacentHTML('afterbegin',`<div class="sub">所要時間：<b>${fmtTime(c.secs)}</b>（目安 1:30）${c.secs<=90?'　✓ 目安内':'　もう少し速く'}</div>`);
+ $('rq').onclick=()=>qReportOpen(c.q,m,mine);
  $('nx').onclick=()=>{run.i++;run.i<run.qs.length?show():result()};
  $('nx').scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 function answer(i){
  const c=run.cur;if(c.done)return;c.done=true;const m=c.m,ok=c.opts[i]===m.a;record(c,ok);
  document.querySelectorAll('.opt').forEach((b,j)=>{b.disabled=true;if(c.opts[j]===m.a)b.classList.add('ok');else if(j===i)b.classList.add('ng')});
- feedback(c,ok,'');
+ feedback(c,ok,c.opts[i]);
 }
 function answerNum(){
  const c=run.cur;if(c.done||c.val===null)return;c.done=true;swStop(c);const ok=c.val===c.m.num.s;record(c,ok);
