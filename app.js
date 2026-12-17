@@ -1,6 +1,6 @@
 let deferredInstall=null;
 const $=id=>document.getElementById(id);
-const APPV='v13';
+const APPV='v14';
 const KEY='nurse-drill-v1',SKEY='nurse-drill-subj',FKEY='nurse-drill-fmt',MKEY='nurse-drill-mock';
 const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const setLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -118,11 +118,12 @@ function home(){
  const all=stat(sq()),wr=pool('wrong').length,us=unitsOf();
  if(unit&&!us.includes(unit))unit='';
  $('app').innerHTML=`
- <header class="top"><div><h1>看護師国家試験 計算ドリル</h1><div class="sub">計算・知識・図表を、すきま時間のクイズで｜日南学園高等学校</div></div>
+ <header class="top"><div><h1>看護師国家試験 計算ドリル</h1><div class="sub">計算・知識・図表を、すきま時間のクイズで</div></div>
  <div class="total"><b>${all.m}</b> / ${all.n} 習得<div class="bar"><i style="width:${all.n?all.m/all.n*100:0}%"></i></div></div></header>
  <div class="seg">${Object.keys(SUBJ).map(k=>`<button data-s="${k}" aria-pressed="${k===subj}">${SUBJ[k]}</button>`).join('')}</div>
  <h2>範囲をえらぶ</h2><div class="chips"><button class="chip" data-u="" aria-pressed="${unit===''}">全範囲</button>${us.map(u=>`<button class="chip" data-u="${u}" aria-pressed="${unit===u}">${u}</button>`).join('')}</div>
  <h2>計算・図表の解答形式</h2><div class="seg two"><button data-f="num" aria-pressed="${fmt==='num'}">数字を並べる<small>国家試験の形式</small></button><button data-f="opt" aria-pressed="${fmt==='opt'}">4択<small>選択肢から選ぶ</small></button></div>
+ <h2>4択問題の選択肢の数</h2><div class="seg two"><button data-n5="4" aria-pressed="${!N5}">4択<small>必修問題の形式</small></button><button data-n5="5" aria-pressed="${N5}">5択<small>一般問題の形式</small></button></div>
  <h2>計算のむずかしさ</h2><div class="seg">${[['easy','基本','きれいな数・単位そろい'],['std','標準','ふつうの出題'],['hard','国試レベル','単位換算・桁数多め']].map(([k,n,s])=>`<button data-lv="${k}" aria-pressed="${LV===k}">${n}<small>${s}</small></button>`).join('')}</div>
  <div class="row2"><button class="big" data-go="all">ぜんぶ混ぜて10問</button><button class="big ghost" data-go="wrong" ${wr?'':'disabled'}>${wr?`復習する<small>まちがえた問題 あと${wr}問（最大10問）</small>`:`復習する<small>復習する問題はありません</small>`}</button></div>
  ${weakHome()}
@@ -136,6 +137,7 @@ function home(){
   <span class="n">${s.m} / ${s.n} 習得</span><span class="bar"><i style="width:${s.n?s.m/s.n*100:0}%"></i></span></span></button>`}).join('')}</div>
  <h2>スマホにインストール（ネットなしで使う）</h2><div class="card inst"><div id="offst" class="offst">確認中…</div><button class="btn" id="instbtn" hidden>ホーム画面に追加する</button><details><summary>追加のしかた</summary><p><b>iPhone（Safari）</b>：下の共有ボタン → 「ホーム画面に追加」。</p><p><b>Android（Chrome）</b>：右上のメニュー → 「アプリをインストール」または「ホーム画面に追加」。</p><p>最初の1回だけネットにつないで開くと、問題がすべて端末に保存されます。その後は機内モードでも使えます。</p></details></div>
  ${viewHTML()}
+ <p class="sub" id="bkhint"></p>
  <div class="tools"><button class="btn" id="rpt">成績を書き出す（提出用）</button></div>
  <div class="tools"><button class="btn" id="exp">記録を書き出す</button><button class="btn" id="imp">記録を読み込む</button><button class="btn" id="rst">記録をリセット</button></div>
  <div id="bk" hidden><div id="bkh" class="sub"></div><textarea id="bkt" rows="4"></textarea><div class="tools"><button class="btn" id="bkok"></button><button class="btn" id="bkx">閉じる</button><span id="bkm"></span></div></div>
@@ -143,11 +145,12 @@ function home(){
  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>start(b.dataset.go));
  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{subj=b.dataset.s;unit='';setLS(SKEY,subj);home()});
  document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{unit=b.dataset.u;home()});
+ document.querySelectorAll('[data-n5]').forEach(b=>b.onclick=()=>{N5=b.dataset.n5==='5';setLS('nurse-drill-n5',N5?'5':'4');home()});
  document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{LV=b.dataset.lv;setLS('nurse-drill-lv',LV);home()});
  document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;setLS(FKEY,fmt);home()});
  document.querySelectorAll('[data-mm]').forEach(b=>b.onclick=()=>{mockMin=+b.dataset.mm;setLS('nurse-drill-mockmin',mockMin);home()});
  $('mgo').onclick=mockStart;$('fcard').onclick=formulas;$('rpt').onclick=report;
- calDraw();viewBind();backup();offStatus();
+ calDraw();viewBind();backup();bkHint();offStatus();
 }
 function czHome(){
  const cnt={};sq().forEach(q=>{const c=P[q.id]?.cause;if(c&&!mastered(q.id))cnt[c]=(cnt[c]||0)+1});
@@ -165,6 +168,18 @@ const viewHTML=()=>`<h2>表示の設定</h2><div class="sub">文字の大きさ<
  <div class="sub" style="margin-top:10px">画面の色（「自動」は、端末の設定にしたがいます）</div><div class="seg set">${THEMES.map(t=>`<button data-th="${t[0]}" aria-pressed="${TH===t[0]}">${t[1]}</button>`).join('')}</div>`;
 function viewBind(){document.querySelectorAll('[data-zm]').forEach(b=>b.onclick=()=>{ZM=b.dataset.zm;setLS('nurse-drill-zoom',ZM);applyView();home()});
  document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{TH=b.dataset.th;setLS('nurse-drill-theme',TH);applyView();home()})}
+/* ===== 選択肢の数：4択（必修問題）／5択（一般問題）===== */
+let N5=LS('nurse-drill-n5','4')==='5';
+function extraOpt(q,m,o){
+ if(m.num){const v=parseFloat(String(m.num.s)),dp=(String(m.num.s).split('.')[1]||'').length,u=m.num.u?' '+m.num.u:'';
+  for(const k of shuf([1.25,.8,1.5,.5,2,1.1,.9,3,.6,1.8])){const x=v*k;if(x>=0){const s=fx(x,dp)+u;if(!o.includes(s))return s}}return null}
+ if(q.drill==='know'||q.drill==='fact'){
+  const pre=q.id[0],len=String(m.a).length;
+  const cs=Q.filter(x=>x!==q&&x.unit===q.unit&&x.drill===q.drill&&x.id[0]===pre).map(x=>{try{return x.make().a}catch(e){return null}}).filter(s=>s&&!o.includes(s));
+  if(!cs.length)return null;cs.sort((x,y)=>Math.abs(String(x).length-len)-Math.abs(String(y).length-len)+(Math.random()-.5)*2);return cs[0]}
+ return null}
+function mkOpts(q,m){const o=[m.a,...m.d];if(N5){const e=extraOpt(q,m,o);if(e)o.push(e)}return shuf(o)}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* ===== 弱点モード：まちがいの多い単元・問題を多めに出す ===== */
 function unitStats(){const ue={};Q.forEach(q=>{const p=P[q.id];if(p&&p.n&&!['est','hand','trap'].includes(q.drill)){const u=q.subj+'/'+q.unit;(ue[u]=ue[u]||{n:0,w:0,subj:q.subj,unit:q.unit});ue[u].n+=p.n;ue[u].w+=p.w||0}});return ue}
 function weakUnits(){return Object.values(unitStats()).filter(e=>e.subj===subj&&e.n>=3&&e.w>0).map(e=>({unit:e.unit,rate:e.w/e.n,n:e.n})).sort((x,y)=>y.rate-x.rate).slice(0,3)}
@@ -238,7 +253,7 @@ function report(){
  const draw=()=>{const t=reportText(name);$('rtxt').value=t;return t};
  $('app').innerHTML=`<div class="qh"><button class="back" id="rb1">◀ もどる</button><span>成績の書き出し</span><span></span></div>
  <p class="sub">いまの学習成績をまとめます。画像かテキストにして、先生に送ってください（通信はしません。この端末の中で作ります）。</p>
- <label class="sub">名前（任意・この端末にだけ保存）<br><input id="rname" type="text" maxlength="30" value="${name.replace(/"/g,'')}" style="width:100%;padding:8px;font-size:16px;border:1.5px solid var(--line);border-radius:8px"></label>
+ <label class="sub">名前（任意・この端末にだけ保存）<br><input id="rname" type="text" maxlength="30" value="${esc(name)}" style="width:100%;padding:8px;font-size:16px;border:1.5px solid var(--line);border-radius:8px"></label>
  <textarea id="rtxt" rows="16" readonly style="width:100%;margin-top:8px;font-size:13px;line-height:1.5"></textarea>
  <div class="row2"><button class="big" id="rimg">画像を保存・共有</button><button class="big ghost" id="rcp">テキストをコピー</button></div><p class="sub" id="rmsg"></p>
  <button class="big ghost" id="rhm">ホームにもどる</button>`;
@@ -274,7 +289,7 @@ function mockPick(){
 }
 function mockStart(){
  const qs=mockPick();if(qs.length<2)return;
- mk={qs:qs.map(q=>{const m=q.make();return {q,m,num:isNum(m),opts:shuf([m.a,...m.d]),ans:-1,val:null}}),i:0,min:mockMin,t0:Date.now(),end:Date.now()+mockMin*60000,done:false};
+ mk={qs:qs.map(q=>{const m=q.make();return {q,m,num:isNum(m),opts:mkOpts(q,m),ans:-1,val:null}}),i:0,min:mockMin,t0:Date.now(),end:Date.now()+mockMin*60000,done:false};
  clearInterval(mk.timer);mk.timer=setInterval(mtick,1000);mshow();
 }
 function mtick(){
@@ -330,7 +345,7 @@ function start(t){
  run={t,qs:t==='weak'?weakPick(pl,10):[...ng,...ok].slice(0,10),i:0,sc:0,miss:[]};show();
 }
 function show(){
- const q=run.qs[run.i],m=q.make(),num=isNum(m);run.cur={q,m,num,opts:shuf([m.a,...m.d]),done:false,val:null};
+ const q=run.qs[run.i],m=q.make(),num=isNum(m);run.cur={q,m,num,opts:mkOpts(q,m),done:false,val:null};
  $('app').innerHTML=`<div class="qh"><button class="back" id="bk1">◀ もどる</button><span>${run.i+1} / ${run.qs.length}</span><span class="tag">${q.unit}</span></div>
  <div class="bar lg"><i style="width:${run.i/run.qs.length*100}%"></i></div>
  <div class="qbox"><div class="qtext">${m.p}</div></div>
@@ -385,6 +400,9 @@ function result(){
  if($('again'))$('again').onclick=()=>start(run.t);$('hm').onclick=home;
  window.scrollTo(0,0);
 }
+function bkHint(){const el=$('bkhint');if(!el)return;const lb=LS('nurse-drill-lastbk','');let t='学習の記録は、この端末のブラウザの中にだけ保存されます。機種変更やデータ消去に備えて、ときどき「記録を書き出す」でバックアップをとってください。';
+ if(Object.keys(P).length){if(!lb)t+='<br><b>まだ書き出していません。</b>';else{const d=Math.round((new Date(dkey(new Date()))-new Date(lb))/86400000);t+=`<br>最後の書き出し：${d<=0?'今日':d+'日前'}${d>=14?'（そろそろ書き出しましょう）':''}`}}
+ el.innerHTML=t}
 function backup(){
  const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
  const b64d=t=>JSON.parse(decodeURIComponent(escape(atob(t.replace(/\s+/g,'')))));
@@ -395,7 +413,7 @@ function backup(){
  $('exp').onclick=()=>open('exp');$('imp').onclick=()=>open('imp');$('bkx').onclick=()=>{$('bk').hidden=true};
  $('rst').onclick=()=>{if(confirm('学習記録をすべて消します。よろしいですか？')){P={};LOG={};setLS(KEY,P);setLS(LKEY,LOG);home()}};
  $('bkok').onclick=async()=>{
-  if(mode==='exp'){try{await navigator.clipboard.writeText($('bkt').value);$('bkm').textContent='コピーしました'}catch(e){$('bkt').select();$('bkm').textContent='選択しました。コピーしてください'}return}
+  if(mode==='exp'){try{await navigator.clipboard.writeText($('bkt').value);setLS('nurse-drill-lastbk',dkey(new Date()));$('bkm').textContent='コピーしました'}catch(e){$('bkt').select();setLS('nurse-drill-lastbk',dkey(new Date()));$('bkm').textContent='選択しました。コピーしてください'}return}
   let o;try{o=b64d($('bkt').value);if(o.app!=='nurse-drill'||!o.p)throw 0}catch(e){$('bkm').textContent='読み込めません。文字列を確認してください。';return}
   let n=0;for(const id of Object.keys(o.p)){const a=P[id],b=o.p[id];if(!a||(b.s||0)>(a.s||0)){P[id]=b;n++}}if(o.log)for(const k of Object.keys(o.log)){const a2=LOG[k],b2=o.log[k];if(!a2||b2[0]>a2[0])LOG[k]=b2}setLS(LKEY,LOG);setLS(KEY,P);$('bkm').textContent=n?`${n}問分の記録を読み込みました`:'新しく追加する記録はありませんでした';
   setTimeout(home,900)};
