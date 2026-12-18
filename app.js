@@ -1,6 +1,6 @@
 let deferredInstall=null;
 const $=id=>document.getElementById(id);
-const APPV='v15';
+const APPV='v16';
 const KEY='nurse-drill-v1',SKEY='nurse-drill-subj',FKEY='nurse-drill-fmt',MKEY='nurse-drill-mock';
 const LS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const setLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -165,9 +165,11 @@ function applyView(){const z=ZOOMS.find(x=>x[0]===ZM)||ZOOMS[1];document.documen
  if(TH==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',TH)}
 applyView();
 const viewHTML=()=>`<h2>表示の設定</h2><div class="sub">文字の大きさ</div><div class="seg four set">${ZOOMS.map(z=>`<button data-zm="${z[0]}" aria-pressed="${ZM===z[0]}">${z[1]}</button>`).join('')}</div>
- <div class="sub" style="margin-top:10px">画面の色（「自動」は、端末の設定にしたがいます）</div><div class="seg set">${THEMES.map(t=>`<button data-th="${t[0]}" aria-pressed="${TH===t[0]}">${t[1]}</button>`).join('')}</div>`;
+ <div class="sub" style="margin-top:10px">画面の色（「自動」は、端末の設定にしたがいます）</div><div class="seg set">${THEMES.map(t=>`<button data-th="${t[0]}" aria-pressed="${TH===t[0]}">${t[1]}</button>`).join('')}</div>
+ <div class="sub" style="margin-top:10px">正解のときの演出（クラッカー・くす玉）</div><div class="seg set"><button data-fx="on" aria-pressed="${FX.on()}">オン</button><button data-fx="off" aria-pressed="${!FX.on()}">オフ</button></div>`;
 function viewBind(){document.querySelectorAll('[data-zm]').forEach(b=>b.onclick=()=>{ZM=b.dataset.zm;setLS('nurse-drill-zoom',ZM);applyView();home()});
- document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{TH=b.dataset.th;setLS('nurse-drill-theme',TH);applyView();home()})}
+ document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{TH=b.dataset.th;setLS('nurse-drill-theme',TH);applyView();home()});
+ document.querySelectorAll('[data-fx]').forEach(b=>b.onclick=()=>{setLS('nurse-drill-fx',b.dataset.fx);home();if(b.dataset.fx==='on')FX.pop('🎉 オンにしました')})}
 /* ===== 選択肢の数：4択（必修問題）／5択（一般問題）===== */
 let N5=LS('nurse-drill-n5','4')==='5';
 function extraOpt(q,m,o){
@@ -369,8 +371,10 @@ function swStop(c){clearInterval(swT);if(c.t0)c.secs=Math.round((Date.now()-c.t0
 function record(c,ok){
  const q=c.q,p=P[q.id]||{s:0,n:0,w:0};p.n++;if(ok){p.s++;p.last='ok';run.sc++;if(p.s>=2)delete p.cause}else{p.s=0;p.w++;p.last='ng';run.miss.push({q,m:c.m})}P[q.id]=p;setLS(KEY,P);logAdd(ok);
 }
+let STK=0;
 function feedback(c,ok,mine){
  const m=c.m;
+ if(ok){STK++;if(STK%5===0)FX.big('🎊 '+STK+'連続正解！');else FX.pop(['🎉 正解！','✨ いいね！','🎯 ばっちり！','👏 すごい！'][STK%4])}else STK=0;
  $('fb').innerHTML=`<div class="fb ${ok?'ok':'ng'}"><b>${ok?'○ 正解！':'× 残念'}</b><div>${ok?'':(mine?`あなたの答え：${mine}<br>`:'')+'正解：<b>'+m.a+'</b><br>'}${whyHTML(c.q,m)}</div></div>
  ${ok?'':causeHTML(c.q.id)}
  <div class="rqrow"><button class="chip" id="rq">この問題を報告（誤りなど）</button></div>
@@ -398,6 +402,7 @@ function result(){
  <p class="sub" id="pend">${w?`復習待ち：あと${w}問`:'復習待ち：なし'}</p>
  <div class="row2">${run.t==='wrong'&&!w?'':`<button class="big" id="again">${run.t==='wrong'?'もう一度（次の復習へ）':'もう10問'}</button>`}<button class="big ghost" id="hm">ホーム</button></div>`;
  if($('again'))$('again').onclick=()=>start(run.t);$('hm').onclick=home;
+ if(s===n&&n>=5)setTimeout(()=>FX.big('🎊 全問正解！おめでとう！'),250);
  window.scrollTo(0,0);
 }
 function bkHint(){const el=$('bkhint');if(!el)return;const lb=LS('nurse-drill-lastbk','');let t='学習の記録は、この端末のブラウザの中にだけ保存されます。機種変更やデータ消去に備えて、ときどき「記録を書き出す」でバックアップをとってください。';
